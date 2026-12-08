@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roulette</title>
+<meta name="claude:search" content="A playable roulette game with a spinning wheel and a green felt betting table, played with pretend chips. Bets are limited to even, odd, red, black (paying 2 to 1) and single numbers (paying 4 to 1), each spin is one 10-chip bet on a single square, with unlimited chips and a running net-winnings tally. Like a casino roulette table, with house rules.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a lively casino table, warm and a little theatrical.
+   IDEA: the page is the felt table itself, the wheel set into its rail.
+   PICTURE: a big real-looking wheel with ivory ball pointer, then the full betting layout.
+   COLOUR and TYPE: baize green field, mahogany rail, brass accent; Rye for signage, Figtree for play.
+   LAYOUT: wheel + readout on top, table below; stacks on phones with the number grid turned upright. */
+:root{color-scheme:light dark;--felt:light-dark(#11663f,#0b4a2d);--felt2:light-dark(#0d5534,#083a23);--rail:#4a2414;--brass:#e8b84a;--ink:#f6f1e3;--red:#c8202f;--blk:#17171a;--muted:light-dark(#cfe6d8,#a9c9b6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(ellipse at 50% 20%,var(--felt),var(--felt2) 75%);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button{font:inherit;cursor:pointer}
+button:focus-visible,.spot:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head><body>
+
+<style>
+.top{max-width:1100px;margin:0 auto;padding:20px max(4vw,14px) 8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,4vw,48px);align-items:center}
+h1{font:400 clamp(30px,5vw,48px)/1.05 Rye,serif;margin:0 0 6px;color:var(--brass);text-wrap:balance;text-shadow:0 2px 0 #0006}
+.rules{margin:0 0 18px;color:var(--muted);font-size:15px}
+.wheelbox{position:relative;width:min(100%,380px);aspect-ratio:1;justify-self:center}
+.wheelbox svg{width:100%;height:100%;display:block}
+#wheelsvg{transform-origin:50% 50%;will-change:transform}
+#ballsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pointer{position:absolute;left:50%;top:-6px;translate:-50% 0;width:0;height:0;border:13px solid transparent;border-top:24px solid var(--brass);filter:drop-shadow(0 2px 2px #0008);z-index:2}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px}
+.stat b{display:block;font:800 clamp(28px,4vw,40px)/1.1 Figtree;font-variant-numeric:tabular-nums}
+.stat span{font-size:14px;color:var(--muted)}
+.result{margin:16px 0 0;min-height:56px;font-size:18px;font-weight:600}
+.ball{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;font-weight:800;font-size:20px;margin-right:10px;vertical-align:middle;border:2px solid #fff6}
+.hist{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.hist i{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700}
+.r{background:var(--red)}.k{background:var(--blk)}.g{background:#139a52}
+@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.wheelbox{width:min(80%,320px)}}
+</style>
+<header class="top">
+  <div>
+    <h1>Roulette</h1>
+    <p class="rules">Even, odd, red and black pay <b>2&nbsp;to&nbsp;1</b>. A single number pays <b>4&nbsp;to&nbsp;1</b>. Each spin you bet <b>10 chips</b> on <b>one square</b>. Unlimited chips: the tally shows how far up or down you are. Zero loses every outside bet.</p>
+    <div class="stats">
+      <div class="stat"><b id="bal">0</b><span>Net winnings</span></div>
+      <div class="stat"><b id="onTable">0</b><span>On the table</span></div>
+    </div>
+    <p class="result" id="result" aria-live="polite">Place your bets, then spin.</p>
+    <div class="hist" id="hist" aria-label="Recent results"></div>
+  </div>
+  <div class="wheelbox"><div class="pointer"></div><svg viewBox="-200 -200 400 400" id="wheelsvg" aria-label="Roulette wheel"><g id="wheel"></g></svg><svg viewBox="-200 -200 400 400" id="ballsvg" aria-hidden="true"><defs><radialGradient id="bg" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ecebe6"/><stop offset="1" stop-color="#9c9a92"/></radialGradient></defs><g id="ball"><ellipse cx="2" cy="3" rx="7" ry="5" fill="#000" opacity=".45"/><circle r="7" fill="url(#bg)"/></g></svg></div>
+</header>
+
+<style>
+.table{max-width:1100px;margin:0 auto;padding:10px max(4vw,14px) 40px}
+.felt{background:var(--felt);border:10px solid var(--rail);border-radius:18px;padding:clamp(10px,2vw,18px);box-shadow:inset 0 0 0 2px #ffffff22,0 10px 30px #0006}
+.grid{display:grid;grid-template-columns:1.2fr repeat(12,minmax(0,1fr));grid-template-rows:repeat(3,58px);gap:4px}
+.spot{position:relative;border:2px solid #ffffffb0;border-radius:6px;color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;user-select:none;background:transparent;padding:0;transition:transform .1s}
+.spot:active{transform:scale(.96)}
+.num{grid-column:var(--c);grid-row:var(--r)}
+.num.r{background:var(--red)}.num.k{background:var(--blk)}
+.zero{grid-column:1;grid-row:1/4;background:#139a52}
+.outs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:4px}
+.outs .spot{height:58px;font-size:17px}
+.diamond{width:30px;height:30px;transform:rotate(45deg);border-radius:4px;border:2px solid #fff8}
+.win{animation:glow 1.2s ease-in-out 3}
+@keyframes glow{50%{box-shadow:0 0 0 4px var(--brass),0 0 24px var(--brass)}}
+.chip{position:absolute;right:-6px;top:-8px;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,#fff 0 38%,var(--brass) 40%);border:3px dashed #8a5a12;color:#1b1206;font-size:13px;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 4px #0009;z-index:1;pointer-events:none}
+.chip.max{background:radial-gradient(circle,#fff 0 38%,#e04848 40%);border-color:#7a1010}
+@media(max-width:600px){
+ .grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:50px repeat(12,46px)}
+ .num{grid-column:var(--mc);grid-row:var(--mr)}
+ .zero{grid-column:1/4;grid-row:1}
+ .outs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+<section class="table">
+  <div class="felt">
+    <div class="grid" id="grid"></div>
+    <div class="outs" id="outs"></div>
+  </div>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.chips{display:flex;gap:8px;margin-right:auto;align-items:center}
+.chips span{font-size:14px;color:var(--muted)}
+.cbtn{width:48px;height:48px;border-radius:50%;border:3px dashed #8a5a12;background:radial-gradient(circle,#fff 0 40%,var(--brass) 42%);color:#1b1206;font-weight:800}
+.cbtn[aria-pressed=true]{outline:3px solid #fff;outline-offset:3px}
+.act{min-height:46px;padding:0 18px;border-radius:10px;border:2px solid #ffffff70;background:#0003;color:var(--ink);font-weight:600}
+.act:disabled{opacity:.45;cursor:not-allowed}
+.spin{background:var(--brass);color:#2a1606;border-color:var(--brass);font-weight:800;font-size:18px;padding:0 30px}
+.tip{color:var(--muted);font-size:14px;margin:12px 0 0}
+</style>
+  <div class="bar">
+    <div class="chips"><span class="cbtn" style="display:grid;place-items:center;color:#1b1206;font-weight:800" aria-hidden="true">10</span><span>Every bet is 10 chips</span></div>
+    <button class="act" id="undo">Undo</button>
+    <button class="act" id="clear">Clear</button>
+    <button class="act" id="rebet">Rebet</button>
+    <button class="act spin" id="spin">Spin</button>
+  </div>
+  <p class="tip">Tap a square to put your 10 chips on it. Tapping another square moves the bet there; tap the same square to take it back. <button class="act" id="reset" style="min-height:34px;padding:0 10px;font-size:14px">Reset tally</button></p>
+</section>
+
+<script>
+{
+const ORDER=[0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+const REDS=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const BET=10;
+const col=n=>n===0?'g':REDS.has(n)?'r':'k';
+const OUTS=[['even','Even'],['odd','Odd'],['red','Red'],['black','Black']];
+const $=id=>document.getElementById(id);
+
+let bal=0,bets={},log=[],last={},spinning=false,rot=0,hist=[];
+try{const s=JSON.parse(localStorage.getItem('hr-roulette-inf')||'null');if(s){bal=s.bal;hist=s.hist||[]}}catch(e){}
+const save=()=>{try{localStorage.setItem('hr-roulette-inf',JSON.stringify({bal,hist}))}catch(e){}};
+
+// wheel
+const A=360/37,R1=190,R2=140,R3=108;
+const pt=(r,d)=>{const t=(d-90)*Math.PI/180;return[(r*Math.cos(t)).toFixed(2),(r*Math.sin(t)).toFixed(2)]};
+let w=`<circle r="198" fill="#4a2414"/><circle r="192" fill="#2b140a"/>`;
+ORDER.forEach((n,i)=>{const a0=i*A-A/2,a1=i*A+A/2,[x0,y0]=pt(R1,a0),[x1,y1]=pt(R1,a1),[x2,y2]=pt(R2,a1),[x3,y3]=pt(R2,a0);
+ const f=n===0?'#139a52':REDS.has(n)?'#c8202f':'#17171a',[tx,ty]=pt(166,i*A);
+ w+=`<path d="M${x0} ${y0}A${R1} ${R1} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${R2} ${R2} 0 0 0 ${x3} ${y3}Z" fill="${f}" stroke="#e8b84a" stroke-width="1"/>`+
+ `<text x="${tx}" y="${ty}" fill="#fff" font-size="15" font-weight="800" font-family="Figtree,sans-serif" text-anchor="middle" dominant-baseline="central" transform="rotate(${i*A} ${tx} ${ty})">${n}</text>`});
+w+=`<circle r="${R2}" fill="#6b3a1e"/><circle r="${R3}" fill="#8a5230" stroke="#e8b84a" stroke-width="3"/>`;
+for(let i=0;i<8;i++){const[x,y]=pt(96,i*45);w+=`<line x1="0" y1="0" x2="${x}" y2="${y}" stroke="#e8b84a" stroke-width="6" stroke-linecap="round"/>`}
+w+=`<circle r="22" fill="#e8b84a"/><circle r="10" fill="#fff3c4"/>`;
+$('wheel').innerHTML=w;
+
+// table
+let g=`<button class="spot zero" data-k="n0">0</button>`;
+for(let n=1;n<=36;n++){const c=Math.ceil(n/3)+1,r=3-((n-1)%3),mc=(n-1)%3+1,mr=Math.ceil(n/3)+1;
+ g+=`<button class="spot num ${col(n)}" data-k="n${n}" style="--c:${c};--r:${r};--mc:${mc};--mr:${mr}">${n}</button>`}
+$('grid').innerHTML=g;
+$('outs').innerHTML=OUTS.map(([k,l])=>`<button class="spot" data-k="${k}">${k==='red'?'<span class="diamond r" aria-label="Red"></span>':k==='black'?'<span class="diamond k" aria-label="Black"></span>':l}</button>`).join('');
+
+const total=()=>Object.values(bets).reduce((a,b)=>a+b,0);
+function render(msg){
+ $('bal').textContent=(bal>0?'+':'')+bal.toLocaleString();$('onTable').textContent=total();
+ document.querySelectorAll('.spot').forEach(s=>{const v=bets[s.dataset.k]||0;s.querySelector('.chip')?.remove();
+  if(v){const c=document.createElement('span');c.className='chip';c.textContent=v;s.appendChild(c)}});
+ $('hist').innerHTML=hist.slice(0,14).map(n=>`<i class="${col(n)}">${n}</i>`).join('');
+ $('spin').disabled=spinning||!total();$('undo').disabled=spinning||!log.length;$('clear').disabled=spinning||!total();
+ $('rebet').disabled=spinning||!Object.keys(last).length;
+ if(msg!==undefined)$('result').innerHTML=msg;
+}
+function add(k){
+ if(spinning)return;
+ if(bets[k]){take(k);return}
+ bets={[k]:BET};log=[k];render('');
+}
+function take(k){if(spinning||!bets[k])return;delete bets[k];log=log.filter(e=>e!==k);render('')}
+document.querySelectorAll('.spot').forEach(s=>{
+ s.addEventListener('click',()=>add(s.dataset.k));
+ s.addEventListener('contextmenu',e=>{e.preventDefault();take(s.dataset.k)});
+});
+$('undo').onclick=()=>{const k=log.pop();if(k)delete bets[k];render('')};
+$('clear').onclick=()=>{bets={};log=[];render('Bets cleared.')};
+$('rebet').onclick=()=>{bets={...last};log=Object.keys(last);render('')};
+$('reset').onclick=()=>{if(spinning)return;bal=0;bets={};log=[];last={};hist=[];save();render('Tally reset to 0.')};
+
+function placeBall(deg,rad){const t=(deg-90)*Math.PI/180;$('ball').setAttribute('transform',`translate(${(rad*Math.cos(t)).toFixed(2)} ${(rad*Math.sin(t)).toFixed(2)})`)}
+placeBall(0,191);
+function wins(k,n){if(k[0]==='n')return +k.slice(1)===n;if(n===0)return false;
+ return k==='even'?n%2===0:k==='odd'?n%2===1:k==='red'?REDS.has(n):!REDS.has(n)}
+$('spin').onclick=()=>{
+ if(spinning||!total())return;spinning=true;
+ {const wb=document.querySelector('.wheelbox').getBoundingClientRect();if(wb.top<0||wb.bottom>innerHeight)document.querySelector('.wheelbox').scrollIntoView({behavior:'smooth',block:'center'})}
+render('No more bets — the ball is rolling…');
+ document.querySelectorAll('.win').forEach(x=>x.classList.remove('win'));
+ const buf=new Uint32Array(1);crypto.getRandomValues(buf);const idx=buf[0]%37,n=ORDER[idx];
+ const target=(360-idx*A)%360,curMod=((rot%360)+360)%360;let d=target-curMod;if(d<0)d+=360;
+ const w0=rot,D=360*4+d,relEnd=idx*A,K=360*7+Math.random()*90;
+ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches,T=reduce?400:10000,t0=performance.now();
+ const done=()=>{
+  let pay=0,staked=total();
+  for(const k in bets)if(wins(k,n))pay+=bets[k]*(k[0]==='n'?5:3);
+  bal+=pay-staked;last={...bets};bets={};log=[];hist.unshift(n);hist=hist.slice(0,30);spinning=false;save();
+  document.querySelectorAll(`[data-k="n${n}"]`).forEach(x=>x.classList.add('win'));
+  if(n){document.querySelector(`[data-k="${n%2?'odd':'even'}"]`).classList.add('win');document.querySelector(`[data-k="${REDS.has(n)?'red':'black'}"]`).classList.add('win')}
+  const lbl=n===0?'Green':REDS.has(n)?'Red':'Black',net=pay-staked;
+  let m=`<span class="ball ${col(n)}">${n}</span>${lbl}${n?', '+(n%2?'odd':'even'):''}. `+(pay?`You won ${pay} chips (${net>=0?'+':''}${net}).`:`No win this time (−${staked}).`);
+  render(m);
+ };
+ const frame=now=>{
+  const u=Math.min(1,(now-t0)/T);
+  const w=w0+D*(1-Math.pow(1-u,3));
+  const x=Math.min(1,u/0.85),rel=relEnd+K*Math.pow(1-x,2.6);
+  let rad=191;
+  if(u>0.5){const v=Math.min(1,(u-0.5)/0.3);rad=150+41*(1-v*v)+9*Math.abs(Math.sin(v*Math.PI*3.5))*(1-v)}
+  rot=w;$('wheelsvg').style.transform=`rotate(${w}deg)`;placeBall(w+rel,rad);
+  if(u<1)requestAnimationFrame(frame);else done();
+ };
+ requestAnimationFrame(frame);
+};
+render();
+}
+</script>
+</body></html>
